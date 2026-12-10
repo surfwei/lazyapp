@@ -1,7 +1,8 @@
 {
   "name": "lazyapp",
+  "description": "Organize app metadata, assets, signing credentials, and store materials offline in a terminal UI or local web editor.",
   "type": "module",
-  "version": "2.1.5",
+  "version": "2.1.6",
   "private": true,
   "packageManager": "bun@1.4.2",
   "bin": {
