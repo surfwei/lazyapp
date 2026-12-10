@@ -1,183 +1,135 @@
 # lazyapp
 
-[English](README.md) · [中文](README.zh-CN.md)
+Organize app metadata, assets, signing credentials, and store materials offline in a terminal UI or local web editor.
 
-A personal, offline App workspace with both an OpenTUI terminal interface and a local Bun Web editor. Organize metadata, assets, platform credentials, services, environments, and store materials.
+[简体中文](README.zh-CN.md)
 
-No cloud, telemetry, or database. Both interfaces use the same plain JSON and original files in `<project>/.lazyapp/`.
+Both editors use the same JSON configuration and original files in `<project>/.lazyapp/`. There is no cloud service, telemetry, or database. lazyapp does not build, sign, or publish your app.
 
-## Features
+## Table of Contents
 
-### One workspace for everything
+- [Install](#install)
+- [Usage](#usage)
+- [Workspace files](#workspace-files)
+- [Data and security](#data-and-security)
+- [Contributing](#contributing)
+- [License](#license)
 
-All of your app's configuration in a single, browsable structure:
+## Install
 
-| Category     | What it holds                                                                                               |
-| ------------ | ----------------------------------------------------------------------------------------------------------- |
-| App          | name, description, version, enabled platforms & environments                                                |
-| Assets       | icon, splash, screenshots, promo images, waiver, business license, software copyright and supplements       |
-| Platforms    | Android / iOS / HarmonyOS / Windows / macOS / mini-program identity and signing credentials per environment |
-| Services     | third-party credentials (Apple, Google, Huawei, WeChat, maps, push, …)                                      |
-| Environments | per-environment API/Web/CDN endpoints and variables                                                         |
-| Store        | store listings, copy, links, and images                                                                     |
+### Dependencies
 
-Environments are created on demand with custom names — nothing forces `development`/`production` on a platform that doesn't need it.
+- **Prebuilt release:** [mise](https://mise.jdx.dev/) for the installation command below. Releases bundle Bun and OpenTUI and include the web assets; no separate Bun or Node.js installation is needed.
+- **Source checkout:** [Bun](https://bun.sh/) 1.4.2 or newer. No experimental FFI flags are needed.
+- **Terminal UI:** An interactive terminal is required. The web editor and non-interactive CLI commands do not require a TTY.
 
-### Prompt-first initialization
-
-First launch asks in plain terminal — before raw mode or the alternate screen:
-
-```
-No lazyapp workspace found. Create one? (y/N):
-```
-
-Only `y`/`yes` creates a scaffold (in your saved language); empty, `No`, or EOF writes nothing and exits cleanly. After `y`, you land directly in the TUI — no wizard.
-
-### Three-panel workspace
-
-A narrow left column (workspace info, categories, list) and a large right detail pane with a status bar below. At 60–99 columns it stacks into a single column so it never breaks on a smaller terminal.
-
-Colors carry meaning: **red** = missing config/resource, **green** = file exists (existence only — never a claim that a credential is valid).
-
-### Field-level config editing
-
-`Enter` descends category → list → detail editor → field. Edit a clean draft, then save with `s` or the `[ Save document ]` row. Leaving a dirty form always offers **save / discard / cancel**; failed saves keep your draft; canceling never writes.
-
-### Managed file import
-
-Missing resources (`source.png`, `certificate.p12`, …) show red. Press `Enter` on one, confirm the source path, and it's copied into the workspace. Alternatively reference an external file read-only. Deleting a real file keeps its `.example` placeholder so the entry stays visible.
-
-HarmonyOS platform configuration supports an optional `material` file reference, normally `platforms/harmony/material.zip`. Zip an existing `material/` directory with that top-level folder preserved, then import the archive through the file field. New workspaces include an inert `material.zip.example` instruction file, not a generated ZIP. The archive may contain sensitive signing material; keep it private. Importing and downloading do not extract or validate its contents.
-
-### Read-only Doctor
-
-One keypress runs an integrity check across field completeness, reference existence, and config consistency. It distinguishes _exists_ from _valid_, and reports "not checked" rather than "pass" when a credential can't actually be parsed.
-
-### `中文` / `English`
-
-Switch UI language from `Settings / 设置`; it applies immediately after saving and persists across launches.
-
-## Quick start
-
-```sh
-# install
-bun install
-
-# TUI + Web — the local Web service follows the TUI lifecycle
-lazyapp tui /absolute/project
-lazyapp tui /absolute/project --port 3210
-
-# TUI only (backward-compatible entry)
-lazyapp /absolute/project
-
-# Web only; no TTY required
-lazyapp web /absolute/project --port 3210
-```
-
-For source runs, replace `lazyapp` above with `bun src/main.js`.
-Press `W` inside the TUI to start the Web editor on port 3210. Its URL is
-shown in the status line, and quitting the TUI closes the service it started.
-Initialize new projects through the TUI prompt; Web-only mode never initializes.
-
-Web uses grouped workspace navigation, expandable platforms, and a shared editor
-with field sections and a sticky save bar. Narrow screens collapse navigation behind
-the Navigation button. CSS and JavaScript are local; no CDN or remote fonts.
-
-Web opens on **Overview**, with App metadata, existing configuration/file counts,
-enabled platforms and environments, and a compact per-category presence list.
-Open configuration drafts, files, or Doctor directly from it. Counts come from the
-disk snapshot, not unsaved edits; opening Overview never runs Doctor automatically
-or treats file existence as credential validity.
-
-Original attachments can be imported, previewed, downloaded, replaced, or deleted;
-absolute external references remain read-only.
-TUI and Web can stay open together; each write takes the workspace lock and stale
-configuration/attachment revisions are rejected. Reload explicitly after a conflict.
-
-Published releases install via mise:
+### Install a release
 
 ```sh
 mise use -g github:wei-py/lazyapp@latest
-lazyapp /absolute/project
 ```
 
-## Using it
+[GitHub Releases](https://github.com/wei-py/lazyapp/releases) provides archives for macOS (arm64 and x86_64), Linux (arm64 and x86_64, glibc), and Windows (x86_64). Keep the web assets beside the executable if you unpack an archive manually. Use `mise upgrade lazyapp` for a mise installation; `lazyapp --update` is for a standalone executable and needs a network connection.
 
-### Navigation
+### Run from source
 
-| Key                                              | Action                                           |
-| ------------------------------------------------ | ------------------------------------------------ |
-| `j`/`k`, `↓`/`↑`                                 | move selection in the focused panel              |
-| `1`–`4` | focus App/assets, platforms, collections, or files/Doctor |
-| `0` | focus the shared detail editor |
-| `Tab`/`Shift+Tab` | cycle navigation groups and detail without discarding drafts |
-| `[`/`]` | switch service/environment/store or files/Doctor tabs |
-| `h`/`l`, `←`/`→` | expand/collapse platform trees or enter/leave detail |
-| `Enter` | expand a platform, open the selected item, view a value, or save on the final row |
-| `Esc` | cancel input/modal, or return from detail to the remembered group |
-| `?`                                              | context help                                     |
+From the checkout, run `bun install`, then replace `lazyapp` in the examples below with `bun src/main.js`.
 
-### Editing & files
+## Usage
 
-| Key | Action                             |
-| --- | ---------------------------------- |
-| `a` | create a new config                |
-| `e` | edit the focused field             |
-| `f` | open the managed file list         |
-| `D` | delete the selected file (confirm) |
-| `y` | copy the focused value             |
-| `/` | path search                        |
-| `s` | save the current draft             |
-| `:` | settings (language/theme)          |
-| `L` | switch 中文 / English              |
-| `q` | quit (y/n while jobs run)          |
+### CLI
 
-While editing text, `j`/`k`/`h`/`l`/`q`/`?`/`g`/`G`/`/` are plain characters — Vim-style navigation only applies outside text input.
+```sh
+lazyapp /path/to/project                    # TUI only
+lazyapp tui /path/to/project                # TUI plus its local web editor
+lazyapp web /path/to/project --port 3210    # Web editor only
+lazyapp --help
+```
 
-The default **Gruvbox Light** theme is a fixed, opaque light palette, regardless of terminal light/dark detection. Missing preferences and the old generic `default` value use Gruvbox Light without rewriting settings; existing named choices stay selected. Press `:` to choose another palette or explicitly select **Auto (terminal)** (`auto`), which follows terminal mode changes and uses an opaque dark fallback when detection is unavailable. Semantic text and file-status colors in Gruvbox Light remain readable on both panels and selected rows.
+Omit the project directory in these editor commands to use the current directory. The web editor listens only on `127.0.0.1`; the default port is `3210`, and `--port 0` chooses a free port. Press `W` in the TUI to start the editor on the default port. Open the URL printed in the terminal or shown on the TUI status line. Quitting the TUI stops the web service it started; press `Ctrl+C` to stop a web-only session.
 
-Available dark/light pairs: **Gruvbox**, **Catppuccin Mocha / Latte**, **Tokyo Night / Tokyo Night Day**, and **Solarized**. To switch: `:` opens settings → `j` selects Theme → `Enter`/`l` for next or `h` for previous; changes apply and save immediately, `Esc` closes. Preferences are stored in `~/.config/lazyapp/settings.json` (or under `XDG_CONFIG_HOME`). English and Chinese built-in help (`?`) lists these steps in Actions and the palettes/default in Notes.
+For scripts, use these commands without an interactive terminal:
 
-Press `?` for a categorized reference: **Navigation**, **Actions**, and **Notes** (also available in Chinese). Use `←`/`→` or `[`/`]` to change category, `↑`/`↓` or `PgUp`/`PgDn` to scroll, and `Esc`/`Enter` to close and restore the previous focus. Each category remembers its scroll position while open; descriptions wrap into a separate column at narrow terminal widths. Safety and storage explanations live in Notes instead of crowding the shortcut list.
+| Command | Purpose |
+| --- | --- |
+| `lazyapp init <project-dir> [--name <name>]` | Create a workspace without the TUI prompt; refuses to overwrite an existing workspace. |
+| `lazyapp list <project-dir> [--kind <kind>]` | List workspace documents with secrets redacted. |
+| `lazyapp get <project-dir> <path> [<key>]` | Read a workspace-relative document as JSON or print a raw field value. Output can contain secrets. |
+| `lazyapp validate <project-dir> <path>` | Check a document against its schema and report the result as JSON. |
+| `lazyapp doctor <project-dir>` | Report workspace checks as JSON; exits with status `1` if a check reports an error or missing item. |
 
-### Typical flow
+### Set up a project
 
-1. Run `lazyapp /path/to/project`; accept initialization on first use.
-2. In the **App** category, enable the platforms and environments you need.
-3. Browse each platform — missing configs/resources render red. `Enter` a red config to fill a clean draft and save; `Enter` a red resource to import the file.
-4. Add third-party services and per-environment variables as you go.
-5. Run the **Doctor** to spot anything missing or inconsistent.
-6. `q` to quit; data persists in `.lazyapp/` and reopens intact in either interface.
+1. Open the TUI for the project. If `.lazyapp/app.json` is absent, the TUI asks whether to create a workspace before switching to the full-screen interface. Only `y` or `yes` creates it; any other answer or EOF writes nothing. Web-only mode never initializes a workspace; use the TUI or `lazyapp init` first.
+2. In **App**, enable the platforms and environments you need. The new workspace starts with none enabled. Examples for platforms and environments are guides, not active configuration or real credentials. Add environments with names that fit your project.
+3. Open a missing configuration to edit a draft, or open a missing managed file to import an original. Red means missing; green means a file exists, not that a credential is valid.
+4. Save your edits, then open **Doctor** to check required fields, references, and configuration consistency. In the TUI, press `r` from the Doctor tab to run the checks. Doctor is read-only and does not verify credential contents, validity, expiry, or compatibility.
 
-## Data & security
+### Terminal controls
 
-- Secrets may be stored in plaintext locally, but this is **not an encrypted vault**. Backups, sync tools, malicious processes, and accidental commits can still leak them.
-- Sensitive values are masked in summaries, logs, and the Doctor; input is hidden by default.
-- New POSIX data directories use `0700`; config/credential/temp files use `0600`; a `.gitignore` containing `*` is created inside the workspace.
-- Saves use temp-file replacement, an exclusive write lock, and external-change detection. Corrupt JSON and unsupported schema versions are never overwritten.
+The TUI has four navigation groups and one shared detail editor; it adapts the layout to the terminal width. Changing focus preserves your draft. Switching editing targets with unsaved changes offers **Save / Discard / Cancel**; failed saves keep the draft and cancellation does not write it.
 
-## Docs & development
+| Keys | Action |
+| --- | --- |
+| `1`–`4`, `0` | Focus App/assets, platforms, services/environments/store, files/Doctor/expiry reminders, or the detail editor (`0`). |
+| `Tab` / `Shift+Tab`, `[` / `]` | Cycle focus or switch tabs in the focused group. |
+| `j` / `k`, `↓` / `↑` | Move the selection. |
+| `h` / `l`, `←` / `→` | Collapse/expand platform trees or move between navigation and detail. |
+| `Enter`, `Esc` | Open the selection or save on the final row; cancel input or return from detail with `Esc`. |
+| `a`, `e`, `s`, `y` | Create a configuration, edit a field, save a draft, or copy a field value. |
+| `f`, `D`, `/` | Open managed files, delete the selected item with confirmation, or search document paths. |
+| `:`, `L`, `?`, `q` | Open settings, switch language, show help, or quit. |
 
-| Command                                                    | Purpose                                                                |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `bun src/main.js tui /absolute/project`                    | run TUI and Web together                                               |
-| `bun run dev /absolute/project`                            | run TUI only; press `W` inside it to start Web                         |
-| `bun run web /absolute/project`                            | run the Web-only service (default port 3210)                           |
-| `bun run lint` / `bun run lint:fix`                         | ESLint checks / fixes under Bun                                        |
-| `bun test`                                                 | behavior tests using Bun's `node:test` compatibility                   |
-| `bun run build`                                            | build the current platform's Bun standalone archive and checksums     |
-| `bun run smoke:source` / `bun run smoke:release`             | locally exercise source / extracted release in a real PTY             |
+Vim-style keys remain ordinary characters in text inputs. In `?` help, use `←` / `→` or `[` / `]` to switch among **Navigation**, **Actions**, and **Notes**; scroll with the arrow or page keys and press `Esc` or `Enter` to close and restore focus.
 
-- `docs/spec.md` — authoritative development contract (keyboard, layout, storage, safety, acceptance).
-- `docs/lazyapp.md` — product proposal and data-organization examples.
+Switch between English and 简体中文 in **Settings / 设置**. The default terminal theme is **Gruvbox Light**, regardless of terminal mode. In settings (`:`), select **Theme** and use `h` or `l` to cycle among the Gruvbox, Catppuccin, Tokyo Night, and Solarized palettes or choose **Auto (terminal)**. Changes take effect after saving. Preferences live in `$XDG_CONFIG_HOME/lazyapp/settings.json`, or `~/.config/lazyapp/settings.json` when `XDG_CONFIG_HOME` is unset.
 
-Tooling is pinned to Bun `1.4.2` and OpenTUI `0.5.11`. Use Bun >=1.4.2 for
-source execution; no experimental FFI flag is needed. `bunfig.toml` disables
-lockfile writes under the repository's no-lockfile policy.
+### Web editor
 
-Release workflows build macOS (arm64/x86_64), Linux (x86_64/arm64, glibc), and
-Windows (x86_64) on matching runners. Bun standalone releases embed the runtime
-and OpenTUI native assets, with local Web files alongside the executable;
-users do not need a separate Bun or Node.js installation. CI/CD never runs
-smoke tests; run both smoke commands locally. See `docs/spec.md` for actual
-verification scope and target-platform limitations.
+**Overview** shows App metadata, configuration and file counts, enabled platforms and environments, and what is present in each category. These counts reflect saved files, not drafts. Overview links to the editor, files, and Doctor without automatically running any diagnostics.
+
+The web editor groups fields in a shared editing area and keeps save actions visible. On narrow screens, use **Navigation** to open the workspace list. Import, preview, download, replace, or delete attachments from the editor. The interface uses local CSS and JavaScript without a CDN or remote fonts.
+
+## Workspace files
+
+| Area | Contents |
+| --- | --- |
+| App | Name, description, version, and enabled platforms and environments |
+| Assets | Icon, splash image, screenshots, promo image, waiver, business license, copyright documents and supplements |
+| Platforms | Identity and signing configuration for Android, iOS, HarmonyOS, Windows, macOS, and mini-programs |
+| Services | Third-party credentials for providers such as Apple, Google, Huawei, WeChat, maps, and push services |
+| Environments | API, web, and CDN endpoints and variables |
+| Store | Listing names, copy, links, and images |
+
+Managed imports copy originals into `.lazyapp/`; explicit absolute references stay external and read-only. Deleting an imported file leaves its `.example` instructions, if present. Common and store-specific screenshots are kept separately and retain their order. Optional expiry reminders use dates you enter and save, not dates read from the credential files. No reminder does not mean a credential was verified.
+
+### HarmonyOS materials
+
+The optional `material` field belongs to the platform, not a signing environment. ZIP your existing `material/` directory with that directory at the archive root, then import it through the field. The suggested path is `platforms/harmony/material.zip`. New workspaces contain `material.zip.example` instructions, not a ZIP file. The archive can contain sensitive signing material; lazyapp does not unpack or validate it during import or download.
+
+HarmonyOS platform settings also support `foreground`, `background`, `startWindowBackground` (`#RRGGBB`), and `startWindowIcon`. For uni-app, the first two map to `app-harmony.distribute.icons` and the last two to `app-harmony.distribute.splashScreens`. lazyapp stores these values; it does not rewrite your manifest.
+
+## Data and security
+
+- Secrets may be stored in plaintext. This is **not an encrypted vault**; protect workspace files, backups, and any CLI output that contains credentials. The editors mask sensitive input by default; `get` can expose it.
+- New POSIX data directories use `0700`; configuration, credential, and temporary files use `0600`. The workspace gets a `.gitignore` containing `*`.
+- Saves use temporary-file replacement and an exclusive write lock. The TUI and web editor can stay open together, but a save based on an outdated config or attachment revision is rejected. Reload explicitly after a conflict. Corrupt JSON and unsupported schema versions are not overwritten.
+
+## Contributing
+
+Follow the [repository guidelines](AGENTS.md) and [development spec](docs/spec.md). The [product notes](docs/lazyapp.md) include examples of how the data is organized. When reporting a problem, include the OS, terminal or browser, lazyapp version, and reproduction steps without real credentials.
+
+| Command | Purpose |
+| --- | --- |
+| `bun run dev /path/to/project` | Open the TUI from source. |
+| `bun run web /path/to/project` | Open the web-only editor from source. |
+| `bun run lint` / `bun run lint:fix` | Check or fix lint issues. |
+| `bun test` | Run behavioral tests. |
+| `bun run build` | Build the current platform's release archive and `SHA256SUMS`. |
+| `bun run smoke:source` / `bun run smoke:release` | Exercise the source runtime or extracted release in a real PTY, locally only. |
+
+The pinned toolchain is Bun `1.4.2` and OpenTUI `0.5.11`. The repository does not write a lockfile. Release workflows build on matching runners and do not run smoke tests; see the development spec for platform verification limits.
+
+## License
+
+`UNLICENSED` — this project does not declare a license.
