@@ -18,7 +18,7 @@ let refreshingExpiries = false
 const expandedPlatforms = new Set()
 const lifecycle = new AbortController()
 const scroll = createScrollManager({ root: $('#content'), backToTop: $('#back-to-top') })
-const navigationQuery = matchMedia('(max-width: 760px)')
+const navigationQuery = matchMedia('(max-width: 1100px)')
 const navigationDrawer = $('#navigation-drawer')
 const fileList = createVirtualList({ element: $('#file-list'), scroll, rowHeight: 144, renderRow: renderFile, keyOf: file => file.path, label: '文件与材料清单' })
 const doctorList = createVirtualList({ element: $('#doctor-list'), scroll, rowHeight: 112, renderRow: renderDoctor, keyOf: result => `${result.status}:${result.path}:${result.label}`, label: '诊断结果清单' })
@@ -34,6 +34,9 @@ function finishNavigation() {
 }
 
 function closeNavigation() {
+  $('#workspace-navigation :popover-open')?.hidePopover()
+  if (!navigationQuery.matches)
+    $('#search-results').hidden = true
   if (navigationDrawer.open) {
     scroll.rememberSections(navigationDrawer)
     navigationDrawer.close()
@@ -99,6 +102,14 @@ function node(tag, text, className) {
   if (className)
     element.className = className
   return element
+}
+
+/** Decorative, locally generated Carbon glyph. The surrounding text names the action. */
+function icon(name) {
+  /** @type {HTMLSpanElement} */
+  const glyph = node('span', undefined, `icon i-carbon-${name}`)
+  glyph.setAttribute('aria-hidden', 'true')
+  return glyph
 }
 
 function button(text, action, className = '') {
@@ -167,7 +178,7 @@ async function perform(action) {
       actionFocus.focus({ preventScroll: true })
     restoreFocus = null
     actionFocus = null
-    $('#activity').textContent = isDirty() ? '有未保存修改' : '本地工作区就绪'
+    updateDirty()
   }
 }
 
@@ -259,12 +270,15 @@ function isDirty() {
 }
 
 function updateDirty() {
-  const badge = $('#dirty-badge')
-  if (badge) {
-    badge.textContent = isDirty() ? '未保存' : '无未保存修改'
-    badge.classList.toggle('dirty', isDirty())
-  }
-  $('#activity').textContent = isDirty() ? '有未保存修改' : '本地工作区就绪'
+  /** Only a changed draft can be discarded; a clean missing document can still be saved. */
+  const dirty = isDirty()
+  /** @type {HTMLButtonElement | null} */
+  const discard = $('#discard-changes')
+  if (discard)
+    discard.disabled = !dirty
+  $('#activity').textContent = dirty ? '有未保存修改' : workspace ? '本地工作区就绪' : '工作区未加载'
+  $('#activity').classList.toggle('dirty', dirty)
+  $('#activity').classList.toggle('unavailable', !workspace)
 }
 
 async function guard() {
@@ -303,6 +317,7 @@ async function loadState() {
   workspace = await api('/api/state')
   expiryDay = localDay()
   $('#root').textContent = workspace.root
+  $('#root').title = workspace.root
   $('#document-count').textContent = workspace.documents.length
   $('#file-count').textContent = workspace.files.length
   renderDocumentList()
@@ -342,12 +357,17 @@ function renderExpiries() {
   const section = node('section', undefined, 'panel expiry-reminders')
   section.id = 'expiry-reminders'
   const heading = node('div', undefined, 'section-heading')
-  heading.append(node('h2', '到期提醒'))
+  heading.append(icon('calendar'), node('h2', '到期提醒'))
   section.append(heading)
   const expiries = workspace.expiries
   const reminders = expiries.filter(expiry => ['soon', 'today', 'expired', 'invalid'].includes(expiry.status))
-  if (!reminders.some(expiry => expiry.status !== 'invalid'))
-    section.append(node('p', '已填写的日期中，暂无已过期或将在 30 天内到期的凭据或材料。'))
+  if (reminders.length) {
+    section.classList.add('has-reminders')
+    heading.append(node('span', `${reminders.length} 项待处理`, 'badge warning'))
+  }
+  else {
+    section.append(node('p', '暂无已过期或 30 天内到期的记录。'))
+  }
   for (const expiry of reminders) {
     const row = node('div', undefined, 'overview-row')
     const identity = node('div')
@@ -370,7 +390,7 @@ function renderExpiries() {
   const unset = expiries.filter(expiry => expiry.status === 'unset').length
   if (unset)
     section.append(node('p', `已有文件引用但未设置有效期：${unset} 项；日期未知，不参与到期提醒。`, 'hint'))
-  const status = node('p', '仅按手填日期提醒；未填写、长期或暂无提醒均不代表凭据有效。', 'hint')
+  const status = node('p', '仅依据手填日期提醒，无提醒不代表凭据有效。', 'hint')
   status.id = 'expiry-refresh-status'
   section.append(status)
   return section
@@ -384,7 +404,11 @@ function renderOverview() {
   const files = workspace.files.filter(file => !file.external)
   const profile = node('section', undefined, 'panel overview-profile')
   const heading = node('div', undefined, 'section-heading')
-  heading.append(node('h2', app.name || '未命名 App', 'overview-name'), button('编辑应用信息', () => selectDocument('app.json')))
+  /** Keep the app identity and its action together even when the description wraps. */
+  const edit = button('编辑', () => selectDocument('app.json'), 'small ghost')
+  edit.setAttribute('aria-label', '编辑应用信息')
+  edit.append(node('span', '应用信息'), icon('edit'))
+  heading.append(icon('cube'), node('h2', app.name || '未命名 App', 'overview-name'), edit)
   profile.append(heading)
   if (app.description)
     profile.append(node('p', app.description, 'overview-description'))
@@ -400,43 +424,58 @@ function renderOverview() {
   }
   profile.append(metadata)
   const stats = node('dl', undefined, 'overview-stats')
-  for (const [label, count] of [
-    ['已有配置', documents.filter(info => !info.missing).length],
-    ['已有工作区文件', files.filter(file => !file.missing).length],
-    ['启用平台', platforms.length],
-    ['环境', workspace.environments.length],
+  /** Exclude missing templates and external references from the local file total. */
+  const localFiles = files.filter(file => !file.missing).length
+  for (const [label, count, glyph] of [
+    ['已有配置', documents.filter(info => !info.missing).length, 'document-configuration'],
+    ['工作区文件', localFiles, 'folder'],
+    ['启用平台', platforms.length, 'devices'],
+    ['环境', workspace.environments.length, 'data-base'],
   ]) {
     const stat = node('div')
-    stat.append(node('dt', label), node('dd', String(count)))
+    /** @type {HTMLElement} */
+    const term = node('dt', label)
+    term.append(icon(glyph))
+    stat.append(term, node('dd', String(count)))
     stats.append(stat)
   }
   const configurations = node('section', undefined, 'panel overview-configurations')
-  const title = node('div', undefined, 'section-heading')
-  title.append(node('h2', '配置清单'), button('新建配置', createDocument, 'small'))
-  configurations.append(title)
-  for (const kind of ['assets', ...workspace.platforms, 'service', 'environment', 'store']) {
+  /** Align counts by category and include the app in the same totals as the summary. */
+  const table = node('table')
+  table.setAttribute('aria-labelledby', 'configurations-title')
+  /** @type {HTMLTableRowElement} */
+  const header = table.createTHead().insertRow()
+  for (const text of ['配置类型', '已创建', '缺失', '操作']) {
+    const column = node('th', text)
+    column.scope = 'col'
+    header.append(column)
+  }
+  /** @type {HTMLTableSectionElement} */
+  const rows = table.createTBody()
+  for (const kind of ['app', 'assets', ...workspace.platforms, 'service', 'environment', 'store']) {
     const entries = documents.filter(info => info.kind === kind)
     const present = entries.filter(info => !info.missing).length
-    const label = node('div', undefined, 'overview-row-label')
-    label.append(node('span', labels[kind] || kind))
+    const missing = entries.length - present
+    const row = rows.insertRow()
+    const label = node('th', labels[kind] || kind)
+    label.scope = 'row'
     if (workspace.platforms.includes(kind))
-      label.append(node('span', platforms.includes(kind) ? '已启用' : '未启用', 'badge'))
-    const counts = node('div', undefined, 'overview-row-status')
-    counts.append(node('span', `存在 ${present}`, present ? 'present' : ''))
-    if (entries.length > present)
-      counts.append(node('span', `缺失 ${entries.length - present}`, 'missing'))
-    if (!entries.length)
-      counts.append(node('span', '暂无配置'))
+      label.append(node('span', platforms.includes(kind) ? '已启用' : '未启用', platforms.includes(kind) ? 'badge enabled' : 'badge'))
+    row.append(label)
+    for (const [count, state] of [[present, 'present'], [missing, 'missing']])
+      row.insertCell().append(node('span', entries.length ? String(count) : '—', count ? state : 'count'))
     const document = entries.find(info => !info.missing) || entries[0]
     const action = document
-      ? button('查看配置', () => selectDocument(document.path), 'small')
-      : button('新建配置', () => createDocument(kind), 'small')
-    action.setAttribute('aria-label', `${document ? '查看' : '新建'}${labels[kind] || kind}配置`)
-    const row = node('div', undefined, 'overview-row')
-    row.append(label, counts, action)
-    configurations.append(row)
+      ? button('打开', () => selectDocument(document.path), 'small ghost')
+      : button('新建', () => createDocument(kind), 'small ghost')
+    action.setAttribute('aria-label', `${action.textContent}${labels[kind] || kind}配置`)
+    action.append(icon(document ? 'arrow-right' : 'add'))
+    row.insertCell().append(action)
   }
-  configurations.append(node('p', '存在仅表示文件已创建，不代表凭据有效或已具备发布条件。', 'hint'))
+  /** Visible and accessible title for the comparison table. */
+  const title = node('h2', '配置清单')
+  title.id = 'configurations-title'
+  configurations.append(title, table, node('p', '已创建仅表示文件存在，不代表凭据有效或已具备发布条件。', 'hint'))
   const tools = node('section', undefined, 'panel')
   const toolsHeading = node('div', undefined, 'section-heading')
   toolsHeading.append(node('h2', '文件与检查'))
@@ -445,13 +484,13 @@ function renderOverview() {
   const external = workspace.files.filter(file => file.external).length
   fileRow.append(
     node('span', '文件与材料'),
-    node('span', `存在 ${files.filter(file => !file.missing).length} · 缺失 ${files.filter(file => file.missing).length}${external ? ` · 外部引用 ${external}` : ''}`, 'overview-row-status'),
+    node('span', `存在 ${localFiles} · 缺失 ${files.length - localFiles}${external ? ` · 外部引用 ${external}` : ''}`, 'overview-row-status'),
     button('查看清单', () => switchView('files'), 'small'),
   )
   const doctorRow = node('div', undefined, 'overview-row')
   doctorRow.append(node('span', 'Doctor'), node('span', '按需运行只读诊断', 'overview-row-status'), button('打开诊断', () => switchView('doctor'), 'small'))
   tools.append(fileRow, doctorRow)
-  target.replaceChildren(renderExpiries(), profile, stats, configurations, tools)
+  target.replaceChildren(profile, renderExpiries(), stats, configurations, tools)
 }
 
 async function openDocument(path, fieldKey) {
@@ -476,9 +515,23 @@ function focusField(key) {
   }
 }
 
+/** Let the browser handle Escape and outside clicks; align menus inside the viewport. */
+function attachMenu(trigger, panel) {
+  panel.popover = 'auto'
+  trigger.popoverTargetElement = panel
+  panel.onbeforetoggle = (event) => {
+    if (event.newState !== 'open')
+      return
+    /** Trigger coordinates relative to the fixed header. */
+    const bounds = trigger.getBoundingClientRect()
+    panel.style.left = `${Math.min(bounds.left, window.innerWidth - 336)}px`
+    panel.style.top = `${bounds.bottom}px`
+  }
+}
+
 function renderDocumentList() {
   const query = $('#document-search').value.trim().toLocaleLowerCase()
-  const documents = workspace.documents.filter(info => `${documentTitle(info)} ${info.path}`.toLocaleLowerCase().includes(query))
+  const documents = workspace.documents
   const appendEntries = (target, entries, compact = false) => {
     let list = navigationLists.get(target.id)
     if (!list) {
@@ -494,8 +547,19 @@ function renderDocumentList() {
       navigationLists.set(target.id, list)
     }
     list.setItems(entries)
-    if (!entries.length)
-      target.append(node('p', query ? '无匹配项' : '暂无配置', 'empty-list'))
+    if (!entries.length && !query)
+      target.append(node('p', '暂无配置', 'empty-list'))
+  }
+  // Searching across categories must not expand the tree or change the selected tab.
+  $('#search-results').hidden = !query || (!navigationQuery.matches && document.activeElement !== $('#document-search'))
+  $('#document-list').hidden = Boolean(query) && navigationQuery.matches
+  if (query) {
+    /** Show matches from every tab in one keyboard-navigable list. */
+    const matches = documents.filter(info => `${documentTitle(info)} ${info.path}`.toLocaleLowerCase().includes(query))
+    $('#search-count').textContent = matches.length ? `${matches.length} 项匹配` : '无匹配项，请更换关键词'
+    appendEntries($('#search-list'), matches)
+    if (navigationQuery.matches)
+      return
   }
   appendEntries($('#app-documents'), documents.filter(info => ['app', 'assets'].includes(info.kind)))
   const platforms = $('#platform-documents')
@@ -508,31 +572,51 @@ function renderDocumentList() {
   platforms.replaceChildren()
   for (const kind of workspace.platforms) {
     const entries = documents.filter(info => info.kind === kind)
-    if (query && !entries.length)
-      continue
-    const branch = node('details', undefined, 'platform-branch')
-    branch.open = Boolean(query) || expandedPlatforms.has(kind)
-    const summary = node('summary', labels[kind])
+    const branch = node(navigationQuery.matches ? 'details' : 'div', undefined, 'platform-branch')
+    const summary = node(navigationQuery.matches ? 'summary' : 'button', labels[kind])
+    summary.prepend(icon('chevron-right'))
     summary.append(node('span', `${entries.filter(info => !info.missing).length}/${entries.length}`, 'count'))
     const children = node('div', undefined, 'platform-children')
     children.id = `platform-${kind}-entries`
     appendEntries(children, entries.toSorted((a, b) => Number(Boolean(a.environment)) - Number(Boolean(b.environment)) || a.path.localeCompare(b.path)), true)
     branch.append(summary, children)
-    branch.addEventListener('toggle', () => {
-      if (branch.open)
-        expandedPlatforms.add(kind)
-      else
-        expandedPlatforms.delete(kind)
-    })
+    if (navigationQuery.matches) {
+      branch.open = expandedPlatforms.has(kind)
+      branch.addEventListener('toggle', () => {
+        if (branch.open)
+          expandedPlatforms.add(kind)
+        else
+          expandedPlatforms.delete(kind)
+      })
+    }
+    else {
+      summary.classList.toggle('active', view === 'documents' && current?.kind === kind)
+      attachMenu(summary, children)
+    }
     platforms.append(branch)
   }
+  $('#collection-tabs').setAttribute('role', navigationQuery.matches ? 'tablist' : 'group')
   for (const kind of ['service', 'environment', 'store']) {
     const target = $(`#${kind}-documents`)
     appendEntries(target.firstElementChild, documents.filter(info => info.kind === kind))
-    target.hidden = collection !== kind && !query
     const tab = $(`#${kind}-tab`)
-    tab.setAttribute('aria-selected', String(collection === kind))
-    tab.tabIndex = collection === kind ? 0 : -1
+    target.hidden = navigationQuery.matches && collection !== kind
+    tab.classList.toggle('active', view === 'documents' && current?.kind === kind)
+    if (navigationQuery.matches) {
+      tab.popoverTargetElement = null
+      target.removeAttribute('popover')
+      target.setAttribute('role', 'tabpanel')
+      tab.setAttribute('role', 'tab')
+      tab.setAttribute('aria-selected', String(collection === kind))
+      tab.tabIndex = collection === kind ? 0 : -1
+    }
+    else {
+      tab.removeAttribute('role')
+      tab.removeAttribute('aria-selected')
+      tab.tabIndex = 0
+      target.removeAttribute('role')
+      attachMenu(tab, target)
+    }
   }
 }
 
@@ -660,11 +744,7 @@ function renderEditor() {
   const heading = node('div', undefined, 'editor-heading')
   heading.tabIndex = -1
   restoreFocus = heading
-  const meta = node('div', undefined, 'editor-meta')
-  const dirty = node('span', undefined, 'badge')
-  dirty.id = 'dirty-badge'
-  meta.append(node('span', current.missing ? '尚未创建' : '已存在', 'badge'), dirty)
-  heading.append(node('h1', documentTitle(current)), node('div', current.path, 'path'), meta)
+  heading.append(node('h1', documentTitle(current)), node('span', current.missing ? '尚未创建' : '已存在', current.missing ? 'badge warning' : 'badge enabled'), node('div', current.path, 'path'))
   editor.append(heading)
   const form = node('form')
   form.id = 'document-form'
@@ -681,7 +761,13 @@ function renderEditor() {
     }
     return sections.get(key).grid
   }
-  for (const field of fieldsFor(current)) {
+  /** Pair name/version and platforms/environments; keep the full-width description last. */
+  const fields = fieldsFor(current)
+  /** Keep the shared field definitions in their original order for the TUI. */
+  const orderedFields = current.kind === 'app'
+    ? fields.toSorted((a, b) => Number(a.key === 'description') - Number(b.key === 'description'))
+    : fields
+  for (const field of orderedFields) {
     if (field.type === 'files') {
       sectionFor(field).append(renderScreenshots(field))
       continue
@@ -799,18 +885,22 @@ function renderEditor() {
   const actions = node('div', undefined, 'editor-actions')
   const save = node('button', '保存配置', 'primary')
   save.type = 'submit'
-  actions.append(save, button('重新加载', async () => {
-    if (await guard())
-      await openDocument(current.path)
-  }), button('放弃修改', async () => {
+  save.append(icon('save'))
+  if (current.path !== 'app.json' && !current.missing)
+    actions.append(button('删除配置', deleteDocument, 'danger ghost'))
+  /** Keep destructive actions separate from the primary action. */
+  const discard = button('放弃修改', async () => {
     const answer = await choose('放弃当前草稿？', '不会撤回已独立上传的附件；配置文件不会写入。', [[null, '取消'], ['discard', '放弃修改', 'danger']])
     if (answer === 'discard') {
       current.draft = structuredClone(current.base)
       renderEditor()
     }
-  }))
-  if (current.path !== 'app.json' && !current.missing)
-    actions.append(button('删除配置', deleteDocument, 'danger'))
+  }, 'ghost')
+  discard.id = 'discard-changes'
+  actions.append(button('重新加载', async () => {
+    if (await guard())
+      await openDocument(current.path)
+  }, 'ghost reload'), discard, save)
   form.append(actions)
   form.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -1113,7 +1203,7 @@ async function runDoctor() {
   for (const result of results)
     counts.set(result.status, (counts.get(result.status) || 0) + 1)
   for (const [status, label] of Object.entries(statuses))
-    summary.append(node('span', `${label} ${counts.get(status)}`, 'badge'))
+    summary.append(node('span', `${label} ${counts.get(status)}`, `badge ${counts.get(status) ? status : ''}`))
   doctorList.setItems(results)
 }
 
@@ -1137,6 +1227,19 @@ $('#refresh').addEventListener('click', () => perform(async () => {
   notice('已重新加载工作区。')
 }))
 $('#new-document').addEventListener('click', () => perform(createDocument))
+$('#overview-create').addEventListener('click', () => perform(createDocument))
+$('#workspace-navigation').addEventListener('focusout', (event) => {
+  if (!navigationQuery.matches && !event.relatedTarget?.closest('.search, #search-results') && !busy)
+    $('#search-results').hidden = true
+})
+$('#document-search').addEventListener('focus', () => {
+  if (workspace && $('#document-search').value.trim())
+    $('#search-results').hidden = false
+})
+$('#document-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !navigationQuery.matches)
+    $('#search-results').hidden = true
+})
 $('#document-search').addEventListener('input', () => {
   void scroll.preserve(renderDocumentList)
 })
@@ -1145,8 +1248,9 @@ $('#close-navigation').addEventListener('click', closeNavigation)
 navigationDrawer.addEventListener('close', finishNavigation)
 navigationDrawer.addEventListener('cancel', () => scroll.rememberSections(navigationDrawer))
 navigationQuery.addEventListener('change', () => {
-  if (!navigationQuery.matches)
-    closeNavigation()
+  closeNavigation()
+  if (workspace)
+    renderDocumentList()
 }, { signal: lifecycle.signal })
 $('.skip').addEventListener('click', (event) => {
   event.preventDefault()
@@ -1154,6 +1258,8 @@ $('.skip').addEventListener('click', (event) => {
   $('#content').focus({ preventScroll: true })
 })
 $('#collection-tabs').addEventListener('click', (event) => {
+  if (!navigationQuery.matches)
+    return
   const tab = event.target.closest('[data-collection]')
   if (!tab)
     return
@@ -1163,6 +1269,8 @@ $('#collection-tabs').addEventListener('click', (event) => {
   })
 })
 $('#collection-tabs').addEventListener('keydown', (event) => {
+  if (!navigationQuery.matches)
+    return
   const kinds = ['service', 'environment', 'store']
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key))
     return
@@ -1211,7 +1319,7 @@ window.addEventListener('beforeunload', (event) => {
 window.addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
-    if (view === 'documents' && current && !busy && !$('#modal').open)
+    if (view === 'documents' && current && !busy && !$('#modal').open && !navigationDrawer.open)
       $('#document-form').requestSubmit()
   }
 })
