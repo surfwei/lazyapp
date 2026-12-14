@@ -1,4 +1,4 @@
-/* global LAZYAPP_VERSION */
-// Replaced at build time by Bun.
-const VERSION = typeof LAZYAPP_VERSION !== 'undefined' ? LAZYAPP_VERSION : '0.0.0-dev'
-export { VERSION }
+import pkg from '../../package.json' with { type: 'json' }
+
+/** The version of the npm package or standalone release. */
+export const VERSION = pkg.version

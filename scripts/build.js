@@ -38,7 +38,6 @@ const result = await Bun.build({
   compile: { target: bunTarget, outfile: output },
   define: {
     'LAZYAPP_COMPILED': 'true',
-    'LAZYAPP_VERSION': JSON.stringify(pkg.version),
     'process.env.OPENTUI_LIBC': JSON.stringify(libc),
   },
 })
@@ -108,7 +107,11 @@ async function copyNotices(name, from) {
     await copyNotices(dependency, directory)
   }
 }
-for (const dependency of Object.keys(pkg.dependencies)) await copyNotices(dependency, root)
+for (const dependency of Object.keys(pkg.dependencies)) {
+  // The npm launcher uses the npm Bun package; standalone builds use the compiler runtime.
+  if (dependency !== 'bun')
+    await copyNotices(dependency, root)
+}
 // Native packages are optional dependencies of OpenTUI; resolve from its directory.
 const coreDirectory = await packageDirectory('@opentui/core', root)
 const nativePackage = `${target.nativePackage}${process.platform === 'linux' && libc === 'musl' ? '-musl' : ''}`

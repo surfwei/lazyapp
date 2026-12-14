@@ -1,14 +1,23 @@
 {
   "name": "lazyapp",
-  "description": "Organize app metadata, assets, signing credentials, and store materials offline in a terminal UI or local web editor.",
   "type": "module",
-  "version": "2.1.6",
-  "private": true,
+  "version": "2.1.7",
   "packageManager": "bun@1.4.2",
+  "description": "Organize app metadata, assets, signing credentials, and store materials offline in a terminal UI or local web editor.",
+  "license": "UNLICENSED",
   "bin": {
-    "lazyapp": "./src/main.js"
+    "lazyapp": "bin/lazyapp.js"
+  },
+  "files": [
+    "bin/lazyapp.js",
+    "src",
+    "vendor/lazy-kit"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
+    "node": ">=26.4.0",
     "bun": ">=1.4.2"
   },
   "scripts": {
@@ -25,10 +34,12 @@
   },
   "dependencies": {
     "@opentui/core": "0.5.11",
+    "bun": "1.4.2",
     "string-width": "7.2.0"
   },
   "devDependencies": {
     "@antfu/eslint-config": "9.5.1",
+    "@iconify-json/carbon": "1.2.30",
     "@iconify-json/vscode-icons": "1.2.94",
     "@types/node": "26.6.5",
     "@unocss/core": "66.12.0",

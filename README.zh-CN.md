@@ -19,9 +19,19 @@
 
 ### 依赖
 
+- **npm 安装：** 需要 Node.js 26.4 或更新版本及 npm。npm 会自动安装 Bun，无需单独安装。
 - **预构建发行版：** 下方安装命令使用 [mise](https://mise.jdx.dev/)。发行包内置 Bun 和 OpenTUI，并附带网页资源，无需另装 Bun 或 Node.js。
 - **从源码运行：** 需要 [Bun](https://bun.sh/) 1.4.2 或更新版本，无需实验性 FFI 参数。
 - **终端界面：** 需要交互式终端。网页编辑器和非交互式 CLI 命令不需要 TTY。
+
+### 通过 npm 安装
+
+```sh
+npm install -g lazyapp
+lazyapp --version
+```
+
+升级请运行 `npm install -g lazyapp@latest`。
 
 ### 安装发行版
 

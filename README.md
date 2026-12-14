@@ -19,9 +19,19 @@ Both editors use the same JSON configuration and original files in `<project>/.l
 
 ### Dependencies
 
+- **npm:** Node.js 26.4 or newer with npm. npm installs Bun automatically; no separate Bun installation is needed.
 - **Prebuilt release:** [mise](https://mise.jdx.dev/) for the installation command below. Releases bundle Bun and OpenTUI and include the web assets; no separate Bun or Node.js installation is needed.
 - **Source checkout:** [Bun](https://bun.sh/) 1.4.2 or newer. No experimental FFI flags are needed.
 - **Terminal UI:** An interactive terminal is required. The web editor and non-interactive CLI commands do not require a TTY.
+
+### Install with npm
+
+```sh
+npm install -g lazyapp
+lazyapp --version
+```
+
+To upgrade, run `npm install -g lazyapp@latest`.
 
 ### Install a release
 
